@@ -2,6 +2,7 @@
 #include "EventLoopThreadPool.h"
 #include "EventLoopThread.h"
 #include "EventLoop.h"
+#include <string>
 
 EventLoopThreadPool::EventLoopThreadPool(EventLoop* baseLoop, const std::string& nameArg)
     : baseLoop_(baseLoop),
@@ -16,10 +17,9 @@ EventLoopThreadPool::~EventLoopThreadPool() {
 
 void EventLoopThreadPool::start() {
     for (int i = 0; i < numThreads_; ++i) {
-        char buf[name_.size() + 32];
-        snprintf(buf, sizeof(buf), "%s%d", name_.c_str(), i);
+        std::string threadName = name_ + std::to_string(i);
         
-        EventLoopThread* t = new EventLoopThread(buf);
+        EventLoopThread* t = new EventLoopThread(threadName);
         threads_.push_back(std::unique_ptr<EventLoopThread>(t));
         
         // 核心：启动子线程，并获取对应子线程里的 EventLoop 指针存起来

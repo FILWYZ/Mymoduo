@@ -1,6 +1,10 @@
 obj/
 bin/
+build/
+cmake-build-*/
+.cache_benchmark_build/
 thread_pool_test
 reactor_test
 muduo_final_server
 .vscode/
+.DS_Store

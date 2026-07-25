@@ -4,6 +4,7 @@
 #include "EventLoop.h"
 #include <unistd.h>
 #include <sys/socket.h>
+#include <cerrno>
 #include <iostream>
 
 TcpConnection::TcpConnection(EventLoop* loop, const std::string& nameArg, int sockfd)
@@ -32,7 +33,9 @@ void TcpConnection::handleRead() {
     
     if (n > 0) {
         // 2. 读到了数据，强行提炼生命周期，向上传递给应用层用户写好的业务回调
-        messageCallback_(shared_from_this(), &inputBuffer_);
+        if (messageCallback_) {
+            messageCallback_(shared_from_this(), &inputBuffer_);
+        }
     } else if (n == 0) {
         // 3. 对端关闭（FIN 包），引发优雅关闭
         handleClose();
@@ -77,7 +80,10 @@ void TcpConnection::send(const std::string& buf) {
             sendInLoop(buf);
         } else {
             // 如果不在同一个线程，通过前面设计的 runInLoop 跨线程调度，保证线程安全
-            loop_->runInLoop(std::bind(&TcpConnection::sendInLoop, this, buf));
+            std::shared_ptr<TcpConnection> self(shared_from_this());
+            loop_->runInLoop([self, buf]() {
+                self->sendInLoop(buf);
+            });
         }
     }
 }
@@ -126,7 +132,9 @@ void TcpConnection::shutdownInLoop() {
 void TcpConnection::connectEstablished() {
     setState(kConnected);
     channel_->enableReading(); // 挂上 SubLoop 开启读事件监听
-    connectionCallback_(shared_from_this());
+    if (connectionCallback_) {
+        connectionCallback_(shared_from_this());
+    }
 }
 
 void TcpConnection::connectDestroyed() {
