@@ -18,14 +18,18 @@ C++ backend and AI infrastructure interviews.
 
 ## Highlights
 
-- Linux `epoll` based I/O multiplexing.
+- Linux `epoll` based I/O multiplexing (edge-triggered reads, level-triggered writes).
 - One loop per thread Reactor model.
 - `eventfd` wakeup path for cross-thread task dispatch.
 - Non-blocking accept and connection file descriptors.
 - Input/output buffering with `readv`.
 - Round-robin assignment from the main accept loop to worker subloops.
-- Echo server example.
-- CMake, Makefile, CI, and focused unit tests for the portable buffer layer.
+- `timerfd` + `std::set` timer queue, exposed as `EventLoop::runAfter/runEvery/runAt/cancel`.
+- `std::packaged_task` + `std::future` async thread pool.
+- Fixed-size-block memory pool with a `thread_local` per-thread cache.
+- Idle-connection timeout detection with `forceClose`.
+- A lightweight RPC server example (`Calculator.Add`, `Echo.Repeat`) on top of the core.
+- CMake, Makefile, CI, and focused unit tests.
 
 ## Requirements
 
@@ -51,23 +55,32 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
-On Linux, run the echo server:
+On Linux, run the RPC server:
 
 ```bash
-./build/mymoduo_echo_server
+./build/mymoduo_rpc_server
 ```
 
-Then connect from another terminal:
+Then call it from another terminal with the bundled client:
 
 ```bash
-nc 127.0.0.1 8080
+./build/mymoduo_rpc_client 127.0.0.1 8080
+```
+
+Expected client output:
+
+```text
+Calculator.Add(3 5) => 8
+Echo.Repeat(hello reactor rpc) => hello reactor rpc
+Calculator.Sub failed: method not found: Calculator.Sub
 ```
 
 The legacy Makefile path is also kept:
 
 ```bash
 make
-./bin/muduo_echo_server
+./bin/rpc_server
+./bin/rpc_client 127.0.0.1 8080
 ```
 
 ## Architecture
@@ -102,15 +115,14 @@ TcpConnection
 ## Current Limits
 
 - Linux-only network backend; no kqueue or IOCP implementation.
-- No timer queue, high-water-mark callback, TLS, or backpressure policy yet.
+- No high-water-mark callback, TLS, or backpressure policy yet.
 - Logging is intentionally minimal.
 - This is a learning project and has not been production load-tested.
 
 ## Roadmap
 
-- Add timer support with `timerfd`.
-- Add graceful shutdown tests and integration tests for the echo server.
-- Add a small benchmark for concurrent echo throughput.
+- Add graceful shutdown and integration tests.
+- Add a small benchmark for concurrent RPC/echo throughput.
 - Add structured logging and configurable log levels.
 - Add documentation that maps this implementation against muduo's original
   abstractions.

@@ -25,10 +25,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         src/EventLoopThread.cc
         src/EventLoopThreadPool.cc
         src/Logger.cc
+        src/MemoryPool.cc
         src/Poller.cc
+        src/RpcClient.cc
+        src/RpcCodec.cc
+        src/RpcServer.cc
         src/TcpConnection.cc
         src/TcpServer.cc
         src/Thread.cc
+        src/TimerQueue.cc
     )
 
     target_include_directories(mymoduo PUBLIC include)
@@ -36,8 +41,25 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(mymoduo PUBLIC pthread)
 
     if(MYMODUO_BUILD_EXAMPLES)
-        add_executable(mymoduo_echo_server example/main.cc)
-        target_link_libraries(mymoduo_echo_server PRIVATE mymoduo)
+        add_executable(mymoduo_rpc_server example/main.cc)
+        target_link_libraries(mymoduo_rpc_server PRIVATE mymoduo)
+
+        add_executable(mymoduo_rpc_client example/rpc_client.cc)
+        target_link_libraries(mymoduo_rpc_client PRIVATE mymoduo)
+    endif()
+
+    if(MYMODUO_BUILD_TESTS)
+        add_executable(timer_queue_test tests/timer_queue_test.cc)
+        target_link_libraries(timer_queue_test PRIVATE mymoduo)
+        add_test(NAME timer_queue_test COMMAND timer_queue_test)
+
+        add_executable(threadpool_test tests/threadpool_test.cc)
+        target_link_libraries(threadpool_test PRIVATE mymoduo)
+        add_test(NAME threadpool_test COMMAND threadpool_test)
+
+        add_executable(memory_pool_test tests/memory_pool_test.cc)
+        target_link_libraries(memory_pool_test PRIVATE mymoduo)
+        add_test(NAME memory_pool_test COMMAND memory_pool_test)
     endif()
 else()
     message(STATUS "Skipping Linux-only Reactor targets on ${CMAKE_SYSTEM_NAME}.")
