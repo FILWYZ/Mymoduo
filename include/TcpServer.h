@@ -24,6 +24,9 @@ public:
     // 设置底层工作子线程的数量
     void setThreadNum(int numThreads);
 
+    // 设置空闲连接超时（秒）：超过该时长没有收到数据的连接会被强制关闭；<=0 表示关闭该功能
+    void setIdleTimeoutSeconds(double seconds);
+
     // 开启服务器
     void start();
 
@@ -37,6 +40,9 @@ private:
     // 连接断开时的内部清理逻辑
     void removeConnection(const std::shared_ptr<TcpConnection>& conn);
     void removeConnectionInLoop(const std::shared_ptr<TcpConnection>& conn);
+
+    // 主线程 MainLoop 周期扫描所有连接，踢掉空闲超时的连接
+    void checkIdleConnections();
 
     using ConnectionMap = std::unordered_map<std::string, std::shared_ptr<TcpConnection>>;
 
@@ -52,4 +58,6 @@ private:
     std::atomic<int> started_;
     int nextConnId_; // 递增的连接计数器
     ConnectionMap connections_; // 大管家维护的所有活跃连接的路由表
+
+    double idleTimeoutSeconds_; // 空闲连接超时阈值（秒），<=0 表示不开启
 };

@@ -7,6 +7,7 @@
 #include <string>
 #include <functional>
 #include <atomic>
+#include <cstdint>
 
 class Channel;
 class EventLoop;
@@ -26,8 +27,15 @@ public:
 
     // 发送数据
     void send(const std::string& buf);
-    // 断开连接
+    // 优雅关闭：发完 outputBuffer 里剩余数据再关闭写端
     void shutdown();
+    // 强制关闭：立即断开（用于空闲超时、写失败等场景），跨线程安全
+    void forceClose();
+
+    // 距上次收到数据的毫秒数（供 TcpServer 做空闲连接检测，主线程扫描时读）
+    int64_t lastActiveMs() const { return lastActiveMs_.load(std::memory_order_relaxed); }
+    // 当前单调时钟毫秒（Steady Clock，不受系统时间调整影响）
+    static int64_t nowMs();
 
     void setConnectionCallback(const ConnectionCallback& cb) { connectionCallback_ = cb; }
     void setMessageCallback(const MessageCallback& cb) { messageCallback_ = cb; }
@@ -49,6 +57,8 @@ private:
 
     void sendInLoop(const std::string& message);
     void shutdownInLoop();
+    void forceCloseInLoop();
+    void refreshActiveTime() { lastActiveMs_.store(nowMs(), std::memory_order_relaxed); }
 
     EventLoop* loop_; // 所属的子子 Loop (SubReactor)
     const std::string name_;
@@ -61,6 +71,9 @@ private:
     // 输入/输出缓冲区
     Buffer inputBuffer_;
     Buffer outputBuffer_;
+
+    // 最近一次收到数据的时间戳（毫秒），用于空闲连接超时检测
+    std::atomic<int64_t> lastActiveMs_;
 
     ConnectionCallback connectionCallback_;
     MessageCallback messageCallback_;

@@ -1,5 +1,6 @@
 // src/Buffer.cc
 #include "Buffer.h"
+#include <cerrno>
 #include <sys/uio.h>
 #include <unistd.h>
 

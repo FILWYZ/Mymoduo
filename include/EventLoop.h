@@ -8,14 +8,18 @@
 #include <mutex>
 #include <functional>
 #include <thread>
+#include <chrono>
+#include <cstdint>
 
 class Channel;
 class Poller;
+class TimerQueue;
 
 class EventLoop : public NonCopyable {
 public:
     using ChannelList = std::vector<Channel*>;
     using Functor = std::function<void()>;
+    using TimePoint = std::chrono::steady_clock::time_point;
 
     EventLoop();
     ~EventLoop();
@@ -35,6 +39,16 @@ public:
     void removeChannel(Channel* channel);
     bool hasChannel(Channel* channel);
 
+    // ---- 定时器接口（基于 TimerQueue + timerfd）----
+    // 在 when 时刻执行一次
+    int64_t runAt(TimePoint when, Functor cb);
+    // 延迟 delay 秒后执行一次
+    int64_t runAfter(double delay, Functor cb);
+    // 每 interval 秒执行一次
+    int64_t runEvery(double interval, Functor cb);
+    // 取消定时器
+    void cancel(int64_t timerId);
+
     // 判断当前线程是否就是创建这个 EventLoop 的线程
     bool isInLoopThread() const { return threadId_ == std::this_thread::get_id(); }
 
@@ -50,8 +64,11 @@ private:
     ChannelList activeChannels_;
 
     // 跨线程唤醒的核心组件
-    int wakeupFd_; 
+    int wakeupFd_;
     std::unique_ptr<Channel> wakeupChannel_;
+
+    // 定时器队列（内部持有 timerfd）
+    std::unique_ptr<TimerQueue> timerQueue_;
 
     // 跨线程任务队列
     std::mutex mutex_;

@@ -1,0 +1,33 @@
+services:
+  mymoduo-dev:
+    build:
+      context: .
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-ubuntu:24.04}
+    image: mymoduo-rpc-dev:latest
+    container_name: mymoduo-rpc-dev
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+    ports:
+      - "8080:8080"
+    stdin_open: true
+    tty: true
+
+  rpc-server:
+    image: mymoduo-rpc-dev:latest
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+    ports:
+      - "18080:8080"
+    command: ./bin/rpc_server
+
+  rpc-client:
+    image: mymoduo-rpc-dev:latest
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+    depends_on:
+      - rpc-server
+    command: ./bin/rpc_client rpc-server 8080

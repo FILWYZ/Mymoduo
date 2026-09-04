@@ -5,7 +5,9 @@
 
 // 初始化静态常量（对应 epoll 的基本事件）
 const int Channel::kNoneEvent = 0;
-const int Channel::kReadEvent = EPOLLIN | EPOLLPRI;
+// 读事件用边缘触发(ET)：只在"无数据 -> 有数据"翻转时通知一次，要求回调循环读到 EAGAIN，
+// 换取更少的重复通知。写事件保持水平触发(LT)：因为写路径靠"写完即摘除写事件"控制，LT 简单无忙轮询。
+const int Channel::kReadEvent = EPOLLIN | EPOLLPRI | EPOLLET;
 const int Channel::kWriteEvent = EPOLLOUT;
 
 Channel::Channel(EventLoop* loop, int fd)

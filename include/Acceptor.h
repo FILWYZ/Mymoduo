@@ -29,4 +29,8 @@ private:
     Channel acceptChannel_;
     NewConnectionCallback newConnectionCallback_; // 拿到了新 fd 后，通知 TcpServer 的回调
     bool listenning_;
+
+    // 兜底空闲 fd：当进程 fd 耗尽(EMFILE)时，临时 close 它腾出一个位置，accept 一个新连接后立刻
+    // close 掉新连接，再重新打开占位，从而让监听 fd 仍能正常 accept 后续连接（经典 idle-fd 技巧）
+    int idleFd_;
 };

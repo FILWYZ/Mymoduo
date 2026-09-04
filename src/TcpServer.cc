@@ -8,8 +8,9 @@ TcpServer::TcpServer(EventLoop* loop, int port, const std::string& nameArg)
       acceptor_(new Acceptor(loop, port)),
       threadPool_(new EventLoopThreadPool(loop, nameArg)),
       started_(0),
-      nextConnId_(1) {
-    
+      nextConnId_(1),
+      idleTimeoutSeconds_(0.0) {
+
     // 关键纽带：当有新客户端连接时，Acceptor 会呼叫 TcpServer 的 newConnection
     acceptor_->setNewConnectionCallback(
         std::bind(&TcpServer::newConnection, this, std::placeholders::_1, std::placeholders::_2)
@@ -30,11 +31,39 @@ void TcpServer::setThreadNum(int numThreads) {
     threadPool_->setThreadNum(numThreads);
 }
 
+void TcpServer::setIdleTimeoutSeconds(double seconds) {
+    idleTimeoutSeconds_ = seconds;
+}
+
 void TcpServer::start() {
     if (started_++ == 0) {
         threadPool_->start(); // 启动子线程池
         // 让主线程的 Acceptor 开始挂上 epoll 监听端口
         loop_->runInLoop(std::bind(&Acceptor::listen, acceptor_.get()));
+
+        // 若开启了空闲超时，则用一个周期定时器在主线程 MainLoop 中扫描所有连接
+        if (idleTimeoutSeconds_ > 0.0) {
+            loop_->runEvery(idleTimeoutSeconds_,
+                            std::bind(&TcpServer::checkIdleConnections, this));
+        }
+    }
+}
+
+void TcpServer::checkIdleConnections() {
+    // 本函数由 MainLoop 定时调用，connections_ 只在 MainLoop 线程被增删，因此无需加锁
+    int64_t now = TcpConnection::nowMs();
+    int64_t timeoutMs = static_cast<int64_t>(idleTimeoutSeconds_ * 1000.0);
+
+    for (const auto& item : connections_) {
+        const std::shared_ptr<TcpConnection>& conn = item.second;
+        // 距上次收到数据的间隔超过阈值，即视为"空闲连接"，强制关闭。
+        // 只负责触发 forceClose（幂等），真正的路由表清理由 removeConnectionInLoop 完成，
+        // 避免这里直接 erase 与 close 回调的 erase 抢资源、产生重复删除。
+        if (now - conn->lastActiveMs() >= timeoutMs) {
+            std::cout << "TcpServer idle timeout, close [" << conn->name()
+                      << "] lastActive=" << conn->lastActiveMs() << std::endl;
+            conn->forceClose();
+        }
     }
 }
 

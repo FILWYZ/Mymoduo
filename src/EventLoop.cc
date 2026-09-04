@@ -3,6 +3,7 @@
 #include "Poller.h"
 #include "EPollPoller.h"
 #include "Channel.h"
+#include "TimerQueue.h"
 #include <sys/eventfd.h>
 #include <unistd.h>
 #include <iostream>
@@ -23,8 +24,9 @@ EventLoop::EventLoop()
       poller_(new EPollPoller(this)),
       wakeupFd_(createEventfd()),
       wakeupChannel_(new Channel(this, wakeupFd_)),
+      timerQueue_(new TimerQueue(this)),
       callingPendingFunctors_(false) {
-    
+
     // 绑定唤醒通道的读回调
     wakeupChannel_->setReadCallback(std::bind(&EventLoop::handleRead, this));
     // 监听可读事件，将其注册进 epoll
@@ -117,6 +119,28 @@ void EventLoop::doPendingFunctors() {
         functor();
     }
     callingPendingFunctors_ = false;
+}
+
+int64_t EventLoop::runAt(TimePoint when, Functor cb) {
+    return timerQueue_->addTimer(std::move(cb), when, 0.0);
+}
+
+int64_t EventLoop::runAfter(double delay, Functor cb) {
+    TimePoint when = std::chrono::steady_clock::now() +
+                     std::chrono::duration_cast<TimePoint::duration>(
+                         std::chrono::duration<double>(delay));
+    return timerQueue_->addTimer(std::move(cb), when, 0.0);
+}
+
+int64_t EventLoop::runEvery(double interval, Functor cb) {
+    TimePoint when = std::chrono::steady_clock::now() +
+                     std::chrono::duration_cast<TimePoint::duration>(
+                         std::chrono::duration<double>(interval));
+    return timerQueue_->addTimer(std::move(cb), when, interval);
+}
+
+void EventLoop::cancel(int64_t timerId) {
+    timerQueue_->cancel(timerId);
 }
 
 void EventLoop::updateChannel(Channel* channel) { poller_->updateChannel(channel); }

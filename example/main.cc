@@ -1,63 +1,44 @@
-// example/main.cc
-#include "TcpServer.h"
 #include "EventLoop.h"
-#include "TcpConnection.h"
-#include "Buffer.h"
+#include "RpcServer.h"
 #include <iostream>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <csignal>
 
-class EchoServer {
-public:
-    EchoServer(EventLoop* loop, int port)
-        : server_(loop, port, "MyMuduoEchoServer") {
-        
-        // 1. 注册连接建立与断开的回调
-        server_.setConnectionCallback(
-            std::bind(&EchoServer::onConnection, this, std::placeholders::_1)
-        );
-
-        // 2. 注册收到客户端消息的回调
-        server_.setMessageCallback(
-            std::bind(&EchoServer::onMessage, this, std::placeholders::_1, std::placeholders::_2)
-        );
-
-        // 3. 设置工作子线程数量（开启 3 个子线程 Reactor，外加 1 个主线程 Reactor）
-        server_.setThreadNum(3);
+std::string add(const std::string& payload) {
+    std::istringstream input(payload);
+    int lhs = 0;
+    int rhs = 0;
+    if (!(input >> lhs >> rhs)) {
+        throw std::runtime_error("Calculator.Add expects payload like: 3 5");
     }
+    return std::to_string(lhs + rhs);
+}
 
-    void start() {
-        server_.start();
-    }
-
-private:
-    // 连接建立或断开的状态响应
-    void onConnection(const std::shared_ptr<TcpConnection>& conn) {
-        if (conn->connected()) {
-            std::cout << "Client online: " << conn->name() << std::endl;
-        } else {
-            std::cout << "Client offline: " << conn->name() << std::endl;
-        }
-    }
-
-    // 核心业务：回显逻辑
-    void onMessage(const std::shared_ptr<TcpConnection>& conn, Buffer* buf) {
-        // 从底层输入缓冲区拿出所有收到的字符串
-        std::string msg = buf->retrieveAllAsString();
-        std::cout << "Received data from " << conn->name() << " -> " << msg;
-        
-        // 原封不动发回去
-        conn->send(msg);
-    }
-
-    TcpServer server_;
-};
+std::string repeat(const std::string& payload) {
+    return payload;
+}
 
 int main() {
+    // 屏蔽 SIGPIPE：向已关闭的连接写数据时，内核默认会发 SIGPIPE 直接杀死进程，
+    // 这里忽略它，改由 write 返回 EPIPE 错误码，让 TcpConnection 优雅回收连接。
+    ::signal(SIGPIPE, SIG_IGN);
+
     EventLoop loop;
-    EchoServer server(&loop, 8080); // 监听 8080 端口
+    RpcServer server(&loop, 8080, "MyModuoRpcServer");
 
-    std::cout << "EchoServer is starting on port 8080..." << std::endl;
-    server.start(); // 发动机启动
-    loop.loop();    // 主线程大循环开启
+    server.registerHandler("Calculator", "Add", add);
+    server.registerHandler("Echo", "Repeat", repeat);
+    server.setThreadNum(3);
+    // 开启空闲连接超时：10 秒无数据的连接会被强制断开
+    server.setIdleTimeoutSeconds(10.0);
 
+    std::cout << "RPC server is listening on 0.0.0.0:8080" << std::endl;
+    std::cout << "Registered methods: Calculator.Add, Echo.Repeat" << std::endl;
+    std::cout << "Idle timeout: 10 seconds" << std::endl;
+
+    server.start();
+    loop.loop();
     return 0;
 }
